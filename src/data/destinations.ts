@@ -4,6 +4,6 @@ import type { DestinationId } from '../universe/layout';
 export const DESTINATIONS: Record<DestinationId, { label: string; purpose: string; letter: string }> = {
   about: { label: 'About', purpose: 'Who I am and the tools I use', letter: 'α' },
   projects: { label: 'Projects', purpose: 'SearchLens, UMarket, and UTrace', letter: 'β' },
-  experience: { label: 'Experience', purpose: 'Contract web work for RQ Best Prices', letter: 'γ' },
+  experience: { label: 'Experience', purpose: 'Sideset and RQ Best Prices', letter: 'γ' },
   contact: { label: 'Contact', purpose: 'Email, LinkedIn, GitHub, and resume', letter: 'δ' },
 };

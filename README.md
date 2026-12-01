@@ -47,13 +47,13 @@ npm run test:e2e # browser journeys in headless Microsoft Edge (build first)
 
 ## Rendering and performance
 
-- Textures (galaxy, sky, distant galaxies, haze, rays) are painted once with
-  Canvas 2D at load (`src/universe/paint.ts`), then drawn as ~20 simple meshes.
-  No post-processing and no per-pixel noise at runtime.
+- Galaxy textures are baked into `public/universe/` ahead of time and decoded on load.
+  To regenerate them, run Vite on port 4190 and `node scripts/bake-universe.mjs`.
+  Shaders compile and textures upload before the scene reports readiness.
 - `frameloop="demand"`: continuous frames only while the camera moves, about
   30 fps for idle motion on the universe/galaxy views, and none on section pages.
-- DPR is capped at 1.5 (1.25 on phones/low tier) and drops to 1 if moving
-  frames are slow. Phones get half-size textures and fewer stars.
+- DPR is capped at 1.25. Slow warm-up frames select 0.75 before entry, and moving
+  frames can reduce resolution further from the initial tier. Phones get smaller textures and fewer stars.
 - Three.js loads as a separate chunk; the page and its links never wait for it.
 
 Development only: `?debug` exposes `window.__universe.seek(t)` / `resume()` to

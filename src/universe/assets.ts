@@ -1,27 +1,44 @@
-import { blurCopy, paintGalaxy, paintGlow, paintHaze, paintMiniGalaxy, paintRays, paintSky } from './paint';
 import { distantGalaxies } from './layout';
 
 export type Quality = 'high' | 'low';
-export type Painted = Awaited<ReturnType<typeof paint>>;
+export interface Painted {
+  galaxy: HTMLCanvasElement;
+  atmosphere: HTMLCanvasElement;
+  sky: HTMLCanvasElement;
+  minis: HTMLCanvasElement[];
+  haze: HTMLCanvasElement[];
+  rays: HTMLCanvasElement;
+  glow: HTMLCanvasElement;
+  marker: HTMLCanvasElement;
+}
 
-const pause = () => new Promise<void>(resolve => setTimeout(resolve, 0));
-
-/** Paints every texture once, yielding between steps so input stays responsive. */
-async function paint(quality: Quality) {
-  const hi = quality === 'high';
-  const galaxy = paintGalaxy(hi ? 2048 : 1024); await pause();
-  const atmosphere = blurCopy(galaxy, hi ? 512 : 256); await pause();
-  const sky = paintSky(hi ? 2048 : 1024); await pause();
-  const minis = distantGalaxies().map(g => paintMiniGalaxy(g.seed, g.kind, hi ? 256 : 128)); await pause();
-  const haze = [1, 2, 3].map(s => paintHaze(s, hi ? 256 : 128));
-  const rays = paintRays(hi ? 512 : 256);
-  const glow = paintGlow(128), marker = paintGlow(128, true);
+async function load(quality: Quality): Promise<Painted> {
+  const texture = async (name: string) => {
+    const image = new Image();
+    image.src = `${import.meta.env.BASE_URL}universe/${quality}/${name}.webp`;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    canvas.getContext('2d')!.drawImage(image, 0, 0);
+    return canvas;
+  };
+  const [galaxy, atmosphere, sky, minis, haze, rays, glow, marker] = await Promise.all([
+    texture('galaxy'), texture('atmosphere'), texture('sky'),
+    Promise.all(distantGalaxies().map((_, i) => texture('minis-' + i))),
+    Promise.all([0, 1, 2].map(i => texture('haze-' + i))),
+    texture('rays'), texture('glow'), texture('marker'),
+  ]);
   return { galaxy, atmosphere, sky, minis, haze, rays, glow, marker };
 }
 
 const cache = new Map<Quality, Promise<Painted>>();
 export function painted(quality: Quality) {
-  let p = cache.get(quality);
-  if (!p) { p = paint(quality); cache.set(quality, p); }
-  return p;
+  let textures = cache.get(quality);
+  if (!textures) {
+    textures = load(quality);
+    cache.set(quality, textures);
+    textures.catch(() => cache.delete(quality));
+  }
+  return textures;
 }

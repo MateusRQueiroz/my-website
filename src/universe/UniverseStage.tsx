@@ -8,7 +8,11 @@ const Still2D = lazy(() => import('./Still2D'));
 
 export function supportsWebGL() {
   if (/[?&]nowebgl/.test(window.location.search)) return false;
-  try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; }
+  try {
+    const context = document.createElement('canvas').getContext('webgl2');
+    context?.getExtension('WEBGL_lose_context')?.loseContext();
+    return !!context;
+  } catch { return false; }
 }
 
 export function detectQuality(): Quality {

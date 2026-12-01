@@ -8,7 +8,7 @@ import { RouteLink } from '../components/RouteLink';
 /** A short voyage log: stops on an engraved line, details on request. */
 export function Experience({ headingRef }: { headingRef: Ref<HTMLHeadingElement> }) {
   return <article className="section-page page-experience">
-    <SectionHeader id="experience" headingRef={headingRef} aside={<ArgoNavis/>} summary="Contract work, and where I study."/>
+    <SectionHeader id="experience" headingRef={headingRef} aside={<ArgoNavis/>} summary="Co-founding Sideset, contract work, and where I study."/>
     <ol className="voyage">
       {experience.map(item => <li key={item.id} className="stop">
         <span className="stop-node" aria-hidden="true"/>

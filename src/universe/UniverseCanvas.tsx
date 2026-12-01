@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
@@ -360,9 +360,46 @@ function Rig({ move, ambient, onArrive }: { move: Move; ambient: boolean; onArri
  * Renders on demand: continuously only while the camera moves, ~30 fps for
  * idle motion, and not at all while a section page is open.
  */
-function Driver({ ambient, onReady, busy }: { ambient: boolean; onReady: () => void; busy: () => boolean }) {
-  const { invalidate, setDpr, gl } = useThree();
-  const frames = useRef<number[]>([]), last = useRef(0), readyOnce = useRef(false);
+function Driver({ ambient, onReady, busy, onResolution }: { ambient: boolean; onReady: () => void; busy: () => boolean; onResolution: (dpr: number) => void }) {
+  const { invalidate, setDpr, gl, scene, camera } = useThree();
+  const [failure, setFailure] = useState<Error | null>(null);
+  const prepared = useRef(false);
+  const frames = useRef<number[]>([]), last = useRef(0);
+  useEffect(() => {
+    let cancelled = false;
+    prepared.current = false;
+    async function prepare() {
+      await gl.compileAsync(scene, camera);
+      const textures = new Set<THREE.Texture>();
+      scene.traverse(object => {
+        const material = (object as THREE.Mesh).material;
+        if (!material) return;
+        for (const item of Array.isArray(material) ? material : [material]) {
+          for (const value of Object.values(item)) if (value instanceof THREE.Texture) textures.add(value);
+        }
+      });
+      for (const texture of textures) {
+        if (cancelled) return;
+        gl.initTexture(texture);
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      }
+      if (cancelled) return;
+      const start = performance.now();
+      gl.render(scene, camera);
+      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      if (cancelled) return;
+      // Choose a cheaper buffer before the first flight if warm-up missed several frames.
+      if (performance.now() - start > 100) {
+        setDpr(0.75);
+        onResolution(0.75);
+        await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      }
+      if (!cancelled) { prepared.current = true; invalidate(); onReady(); }
+    }
+    // A preparation failure must reach the existing 2D fallback.
+    prepare().catch(error => { if (!cancelled) setFailure(error instanceof Error ? error : new Error(String(error))); });
+    return () => { cancelled = true; };
+  }, [gl, scene, camera, invalidate, onReady, setDpr, onResolution]);
   useEffect(() => bus.subscribe(() => invalidate()), [invalidate]);
   useEffect(() => {
     if (!ambient) return;
@@ -370,25 +407,29 @@ function Driver({ ambient, onReady, busy }: { ambient: boolean; onReady: () => v
     return () => window.clearInterval(id);
   }, [ambient, invalidate]);
   useFrame(() => {
+    // Own rendering so R3F cannot compile/upload resources in an early automatic frame.
+    if (!prepared.current) return;
     const now = performance.now();
-    if (!readyOnce.current) { readyOnce.current = true; requestAnimationFrame(onReady); }
     if (busy()) {
       invalidate();
-      // Adaptive resolution: if moving frames are slow, drop to 1x.
-      if (last.current && frames.current.length < 45) {
+      // Respond early if moving frames still exceed the frame budget.
+      if (last.current && frames.current.length < 8) {
         frames.current.push(now - last.current);
-        if (frames.current.length === 45) {
+        if (frames.current.length === 8) {
           const sorted = [...frames.current].sort((x, y) => x - y);
-          if (sorted[22] > 30 && gl.getPixelRatio() > 1) setDpr(1);
+          if (sorted[4] > 40) { setDpr(0.75); onResolution(0.75); }
+          else if (sorted[4] > 25 && gl.getPixelRatio() > 1) { setDpr(1); onResolution(1); }
         }
       }
       last.current = now;
     } else last.current = 0;
-  });
+    gl.render(scene, camera);
+  }, 1);
+  if (failure) throw failure;
   return null;
 }
 
-function Scene(props: UniverseCanvasProps) {
+function Scene(props: UniverseCanvasProps & { onResolution: (dpr: number) => void }) {
   const { size } = useThree();
   const aspect = size.width / size.height;
   const moving = useRef<number | null>(null);
@@ -406,19 +447,20 @@ function Scene(props: UniverseCanvasProps) {
     <CelestialSphere/>
     <Destinations aspect={aspect} art={props.art} ambient={props.ambient}/>
     <Rig move={props.move} ambient={props.ambient} onArrive={onArrive}/>
-    <Driver ambient={props.ambient} onReady={props.onReady} busy={() => (moving.current ?? 0) > 0}/>
+    <Driver ambient={props.ambient} onReady={props.onReady} busy={() => (moving.current ?? 0) > 0} onResolution={props.onResolution}/>
   </>;
 }
 
 export default function UniverseCanvas(props: UniverseCanvasProps) {
+  const [dpr, setDpr] = useState(() => Math.min(window.devicePixelRatio || 1, 1.25));
   return <Canvas
     className="universe-canvas"
     frameloop="demand"
     flat
-    dpr={props.quality === 'high' ? [1, 1.5] : [1, 1.25]}
-    gl={{ antialias: props.quality === 'high', powerPreference: 'high-performance', alpha: false }}
+    dpr={dpr}
+    gl={{ antialias: false, powerPreference: 'high-performance', alpha: false }}
     camera={{ fov: 30, near: 0.1, far: 2000, position: [0, 30, 60] }}
     onCreated={({ gl }) => { gl.setClearColor('#05060e'); }}
     aria-hidden="true"
-  ><Scene {...props}/></Canvas>;
+  ><Scene {...props} onResolution={setDpr}/></Canvas>;
 }

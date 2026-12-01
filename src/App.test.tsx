@@ -46,6 +46,8 @@ describe('sections', () => {
     render(<App/>);
     expect(screen.getByRole('heading', { level: 1, name: 'Experience' })).toBeVisible();
     expect(screen.getByRole('heading', { name: 'RQ Best Prices' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Sideset' })).toBeVisible();
+    expect(screen.getByText('Co-Founder and Lead Engineer')).toBeVisible();
     expect(screen.getByText('Contract Website Developer')).toBeVisible();
     expect(document.title).toBe('Experience — Mateus Queiroz');
     go('#/galaxy');

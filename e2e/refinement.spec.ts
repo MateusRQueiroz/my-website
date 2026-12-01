@@ -6,6 +6,28 @@ const ready = (page: Page) => page.waitForFunction(() => document.querySelector(
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Portfolio' });
 const digest = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 
+test('texture loading keeps the scene unready, then enables the first flight', async ({ page }) => {
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/universe/high/galaxy.webp', async route => { await held; await route.continue(); });
+  try {
+    await page.goto('/');
+    await expect(page.locator('.app')).toHaveAttribute('data-scene', 'loading');
+    await expect(nav(page).getByRole('link', { name: 'Experience' })).toBeVisible();
+  } finally { release(); }
+  await ready(page);
+  await page.getByRole('button', { name: 'Enter the galaxy', exact: true }).click();
+  await expect(page.locator('.view-galaxy.is-revealed')).toBeVisible({ timeout: 10000 });
+});
+
+test('a failed high-quality texture uses the low-quality still fallback', async ({ page }) => {
+  await page.route('**/universe/high/galaxy.webp', route => route.abort());
+  await page.goto('/?quality=high#/experience');
+  await expect(page.locator('.app')).toHaveAttribute('data-scene', 'still', { timeout: 20000 });
+  await expect(page.getByRole('heading', { name: 'Sideset', exact: true })).toBeVisible();
+  await expect(page.getByText('Co-Founder and Lead Engineer')).toBeVisible();
+});
+
 test('Back during the selection hold cancels the old destination, and Forward still works', async ({ page }) => {
   await page.goto('/#/galaxy'); await ready(page);
   await nav(page).getByRole('link', { name: 'Projects' }).click();
